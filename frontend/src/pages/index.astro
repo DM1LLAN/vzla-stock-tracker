@@ -1,0 +1,193 @@
+---
+import '../styles/global.css';
+---
+
+<html lang="en" class="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VZLA Stock Tracker</title>
+  </head>
+  <body class="bg-slate-950 text-slate-200 min-h-screen font-sans antialiased selection:bg-emerald-500/30">
+    <div class="max-w-6xl mx-auto p-6 lg:p-12">
+      <!-- Header -->
+      <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-12 gap-4">
+        <div>
+          <h1 class="text-3xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
+            VZLA Stock Tracker
+          </h1>
+          <p class="text-slate-400 mt-1 text-sm">Real Return Analysis (Bs. vs USD)</p>
+        </div>
+        <button id="scrapeBtn" class="bg-slate-800 hover:bg-slate-700 text-sm font-medium px-4 py-2 rounded-lg border border-slate-700 transition shadow-lg shadow-emerald-500/10 hover:shadow-emerald-500/20">
+          Sync Market Data
+        </button>
+      </header>
+
+      <div id="error-alert" class="hidden bg-red-500/10 border border-red-500/20 text-red-400 p-4 rounded-xl mb-8">
+      </div>
+
+      <!-- Grid Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Assets Table -->
+        <div class="lg:col-span-2 space-y-6">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+            <h2 class="text-xl font-semibold mb-6 flex items-center gap-2">
+              <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Market Watch
+            </h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="text-slate-500 text-xs uppercase tracking-wider border-b border-slate-800">
+                    <th class="pb-3 font-medium">Asset</th>
+                    <th class="pb-3 font-medium text-right">Price (Bs)</th>
+                    <th class="pb-3 font-medium text-right">Price (USD)</th>
+                    <th class="pb-3 font-medium text-right">Rate</th>
+                  </tr>
+                </thead>
+                <tbody id="assets-table-body" class="divide-y divide-slate-800/50">
+                  <tr>
+                    <td colspan="4" class="py-8 text-center text-slate-500 animate-pulse">
+                      Loading market data...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chart Section MVP -->
+        <div class="space-y-6">
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl h-full flex flex-col">
+            <h2 class="text-xl font-semibold mb-6">Real Return Index</h2>
+            <div class="flex-1 min-h-[250px] relative flex items-center justify-center">
+              <canvas id="returnChart"></canvas>
+            </div>
+            <p class="text-xs text-slate-500 mt-4 text-center">
+              Compares nominal gain (Bs) vs real inflation-adjusted gain (USD).
+            </p>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <script>
+      import Chart from 'chart.js/auto';
+
+      async function fetchAssets() {
+        const tbody = document.getElementById('assets-table-body');
+        const alert = document.getElementById('error-alert');
+        
+        try {
+          // Use relative API path. Nginx handles the reverse proxying to Fastify.
+          const res = await fetch('/api/assets');
+          if (!res.ok) throw new Error('API Error');
+          const assets = await res.json();
+          
+          if (assets.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-500">No market data available. Click "Sync Market Data".</td></tr>`;
+            return;
+          }
+
+          tbody.innerHTML = assets.map(asset => `
+            <tr class="hover:bg-slate-800/20 transition-colors group">
+              <td class="py-4">
+                <div class="font-medium text-slate-200">${asset.ticker}</div>
+                <div class="text-xs text-slate-500">${asset.company_name}</div>
+              </td>
+              <td class="py-4 text-right tabular-nums">
+                ${asset.price_bs ? 'Bs. ' + Number(asset.price_bs).toFixed(2) : 'N/A'}
+              </td>
+              <td class="py-4 text-right tabular-nums text-emerald-400 font-medium">
+                ${asset.price_usd ? '$' + Number(asset.price_usd).toFixed(4) : 'N/A'}
+              </td>
+              <td class="py-4 text-right tabular-nums text-slate-400 text-sm">
+                ${asset.exchange_rate ? '1$ = ' + asset.exchange_rate + 'Bs' : '-'}
+              </td>
+            </tr>
+          `).join('');
+          
+        } catch (error) {
+          alert.textContent = 'API is not reachable. Ensure the backend is running.';
+          alert.classList.remove('hidden');
+          tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-red-500/70">Failed to load data.</td></tr>`;
+        }
+      }
+
+      // Initialize MVP Chart
+      function initChart() {
+        const ctx = document.getElementById('returnChart');
+        if (!ctx) return;
+        new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+            datasets: [
+              {
+                label: 'Nominal Value (Bs)',
+                data: [100, 150, 220, 300, 450, 600],
+                borderColor: '#94a3b8',
+                backgroundColor: 'rgba(148, 163, 184, 0.1)',
+                tension: 0.4,
+                fill: true
+              },
+              {
+                label: 'Real Value (USD)',
+                data: [100, 105, 98, 110, 108, 115],
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                tension: 0.4,
+                borderWidth: 2,
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: { color: '#94a3b8', usePointStyle: true, boxWidth: 6 }
+              }
+            },
+            scales: {
+              y: { display: false },
+              x: { grid: { color: '#1e293b' }, ticks: { color: '#64748b' } }
+            }
+          }
+        });
+      }
+
+      // Sync Button Logic
+      const scrapeBtn = document.getElementById('scrapeBtn');
+      if (scrapeBtn) {
+        scrapeBtn.addEventListener('click', async () => {
+          const originalText = scrapeBtn.textContent;
+          scrapeBtn.textContent = 'Syncing...';
+          scrapeBtn.disabled = true;
+          try {
+            const res = await fetch('/api/scrape', { method: 'POST' });
+            if (!res.ok) throw new Error('Scrape failed');
+            // Refresh data in UI without reloading page
+            await fetchAssets();
+          } catch (e) {
+            alert('Failed to sync. Backend might be down.');
+          } finally {
+            scrapeBtn.textContent = originalText;
+            scrapeBtn.disabled = false;
+          }
+        });
+      }
+
+      // Run on page load
+      document.addEventListener('DOMContentLoaded', () => {
+        initChart();
+        fetchAssets();
+      });
+    </script>
+  </body>
+</html>

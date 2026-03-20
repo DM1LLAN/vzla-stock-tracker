@@ -1,0 +1,54 @@
+
+services:
+  # Base de Datos: Donde guardaremos tus compras de acciones y el histórico del dólar
+  db:
+    image: postgres:15-alpine
+    container_name: vzla-stock-db
+    restart: always
+    environment:
+      POSTGRES_USER: diego_admin
+      POSTGRES_PASSWORD: your_secure_password_here
+      POSTGRES_DB: vzla_stocks_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - internal_network
+
+  # Backend: Lógica de cálculo Bs/USD y Web Scraping de la BVC
+  api:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: vzla-stock-api
+    restart: always
+    environment:
+      DATABASE_URL: postgres://diego_admin:your_secure_password_here@db:5432/vzla_stocks_db
+      PORT: 4000
+    depends_on:
+      - db
+    networks:
+      - internal_network
+
+  # Frontend: Interfaz visual hecha en Astro
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: vzla-stock-ui
+    restart: always
+    ports:
+      - "80:80" # Exponemos al mundo a través del puerto 80
+    environment:
+      API_URL: http://api:4000
+    depends_on:
+      - api
+    networks:
+      - internal_network
+
+networks:
+  internal_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
